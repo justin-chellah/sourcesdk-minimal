@@ -16,12 +16,6 @@
 #include <windows.h>
 #endif
 
-#include "tier0/dbg.h"
-#include "tier0/memalloc.h"
-#include <string.h>
-#include <stdio.h>
-#include "memdbgoff.h"
-
 #ifdef _WIN32
 // ARG: crtdbg is necessary for certain definitions below,
 // but it also redefines malloc as a macro in release.
@@ -31,75 +25,44 @@
 #ifdef NDEBUG
 #undef _DEBUG
 #endif
-
 // Turn this back off in release mode.
 #ifdef NDEBUG
 #undef _DEBUG
 #endif
-#elif POSIX
+#endif
+
+#include "tier0/dbg.h"
+#include "tier0/memalloc.h"
+#include <string.h>
+#include <stdio.h>
+#include "memdbgoff.h"
+
+
+#if POSIX
 #define __cdecl
 #endif
 
-#if defined( _WIN32 ) && !defined( _X360 )
-const char *MakeModuleFileName()
-{
-	if ( g_pMemAlloc->IsDebugHeap() )
-	{
-		char *pszModuleName = (char *)HeapAlloc( GetProcessHeap(), 0, MAX_PATH ); // small leak, debug only
-
-		MEMORY_BASIC_INFORMATION mbi;
-		static int dummy;
-		VirtualQuery( &dummy, &mbi, sizeof(mbi) );
-
-		GetModuleFileName( reinterpret_cast<HMODULE>(mbi.AllocationBase), pszModuleName, MAX_PATH );
-		char *pDot = strrchr( pszModuleName, '.' );
-		if ( pDot )
-		{
-			char *pSlash = strrchr( pszModuleName, '\\' );
-			if ( pSlash )
-			{
-				pszModuleName = pSlash + 1;
-				*pDot = 0;
-			}
-		}
-
-		return pszModuleName;
-	}
-	return NULL;
-}
-
-static void *AllocUnattributed( size_t nSize )
-{
-	static const char *pszOwner = MakeModuleFileName();
-
-	if ( !pszOwner )
-		return g_pMemAlloc->Alloc(nSize);
-	else
-		return g_pMemAlloc->Alloc(nSize, pszOwner, 0);
-}
-
-static void *ReallocUnattributed( void *pMem, size_t nSize )
-{
-	static const char *pszOwner = MakeModuleFileName();
-
-	if ( !pszOwner )
-		return g_pMemAlloc->Realloc(pMem, nSize);
-	else
-		return g_pMemAlloc->Realloc(pMem, nSize, pszOwner, 0);
-}
-
-#else
-#define MakeModuleFileName() NULL
+const char *g_pszModule = MKSTRING( MEMOVERRIDE_MODULE );
 inline void *AllocUnattributed( size_t nSize )
 {
-	return g_pMemAlloc->Alloc(nSize);
+#if !defined(USE_LIGHT_MEM_DEBUG) && !defined(USE_MEM_DEBUG)
+	return MemAlloc_Alloc(nSize);
+#else
+	return MemAlloc_Alloc(nSize, g_pszModule, 0);
+#endif
 }
 
 inline void *ReallocUnattributed( void *pMem, size_t nSize )
 {
+#if !defined(USE_LIGHT_MEM_DEBUG) && !defined(USE_MEM_DEBUG)
 	return g_pMemAlloc->Realloc(pMem, nSize);
-}
+#else
+	return g_pMemAlloc->Realloc(pMem, nSize, g_pszModule, 0);
 #endif
+}
+
+#undef inline
+
 
 //-----------------------------------------------------------------------------
 // Standard functions in the CRT that we're going to override to call our allocator
@@ -129,7 +92,11 @@ ALLOC_CALL void *malloc( size_t nSize )
 
 FREE_CALL void free( void *pMem )
 {
+#if !defined(USE_LIGHT_MEM_DEBUG) && !defined(USE_MEM_DEBUG)
 	g_pMemAlloc->Free(pMem);
+#else
+	g_pMemAlloc->Free(pMem, g_pszModule, 0 );
+#endif
 }
 
 ALLOC_CALL void *realloc( void *pMem, size_t nSize )
@@ -140,7 +107,10 @@ ALLOC_CALL void *realloc( void *pMem, size_t nSize )
 ALLOC_CALL void *calloc( size_t nCount, size_t nElementSize )
 {
 	void *pMem = AllocUnattributed( nElementSize * nCount );
-	memset(pMem, 0, nElementSize * nCount);
+    if (pMem)
+    {
+        memset(pMem, 0, nElementSize * nCount);
+    }
 	return pMem;
 }
 
@@ -154,70 +124,67 @@ extern "C"
 
 // 64-bit
 #ifdef _WIN64
-#if _MSC_VER >= 1900
-ALLOC_CALL void* __cdecl _malloc_base(size_t nSize)
+void* __cdecl _malloc_base( size_t nSize )
 {
-	return AllocUnattributed(nSize);
+	return AllocUnattributed( nSize );
 }
 #else
-void* __cdecl _malloc_base(size_t nSize)
+void *_malloc_base( size_t nSize )
 {
-	return AllocUnattributed(nSize);
+	return AllocUnattributed( nSize );
 }
-#endif
-#else
-#if _MSC_VER >= 1900
-ALLOC_CALL void *_malloc_base(size_t nSize)
-{
-	return AllocUnattributed(nSize);
-}
-#else
-void *_malloc_base(size_t nSize)
-{
-	return AllocUnattributed(nSize);
-}
-#endif
 #endif
 
-#if _MSC_VER >= 1900
-ALLOC_CALL void *_calloc_base(size_t nCount, size_t nSize)
+#if ( defined ( _MSC_VER ) && _MSC_VER >= 1900 )
+_CRTRESTRICT void *_calloc_base(size_t nCount, size_t nSize)
 {
-	nSize *= nCount;
-	void *pMem = AllocUnattributed(nSize);
-	memset(pMem, 0, nSize);
+	void *pMem = AllocUnattributed(nCount*nSize);
+	memset(pMem, 0, nCount*nSize);
 	return pMem;
 }
 #else
-void *_calloc_base(size_t nSize)
+void *_calloc_base( size_t nSize )
 {
-	void *pMem = AllocUnattributed(nSize);
+	void *pMem = AllocUnattributed( nSize );
 	memset(pMem, 0, nSize);
 	return pMem;
 }
 #endif
 
-#if _MSC_VER >= 1900
-ALLOC_CALL void *_realloc_base(void *pMem, size_t nSize)
+void *_realloc_base( void *pMem, size_t nSize )
 {
-	return ReallocUnattributed(pMem, nSize);
+	return ReallocUnattributed( pMem, nSize );
 }
-#else
-void *_realloc_base(void *pMem, size_t nSize)
-{
-	return ReallocUnattributed(pMem, nSize);
-}
-#endif
 
-void *_recalloc_base( void *pMem, size_t nSize )
+#if ( defined ( _MSC_VER ) && _MSC_VER >= 1920 )
+ALLOC_CALL void* _recalloc_base( void* pMem, size_t nCount, size_t nSize )
 {
-	void *pMemOut = ReallocUnattributed( pMem, nSize );
-	memset(pMemOut, 0, nSize);
+	void* pMemOut = ReallocUnattributed( pMem, nSize * nCount );
+	if ( !pMem )
+	{
+		memset( pMemOut, 0, nSize * nCount );
+	}
 	return pMemOut;
 }
+#else
+ALLOC_CALL void *_recalloc_base( void *pMem, size_t nSize )
+{
+	void *pMemOut = ReallocUnattributed( pMem, nSize );
+	if ( !pMem )
+	{
+		memset( pMemOut, 0, nSize );
+	}
+	return pMemOut;
+}
+#endif
 
 void _free_base( void *pMem )
 {
+#if !defined(USE_LIGHT_MEM_DEBUG) && !defined(USE_MEM_DEBUG)
 	g_pMemAlloc->Free(pMem);
+#else
+	g_pMemAlloc->Free(pMem, g_pszModule, 0 );
+#endif
 }
 
 void *__cdecl _expand_base( void *pMem, size_t nNewSize, int nBlockUse )
@@ -234,10 +201,10 @@ void * __cdecl _malloc_crt(size_t size)
 
 void * __cdecl _calloc_crt(size_t count, size_t size)
 {
-#if _MSC_VER >= 1900
+#if (defined( _MSC_VER ) && _MSC_VER >= 1900)
 	return _calloc_base(count, size);
 #else
-	return _calloc_base(count * size);
+	return _calloc_base( count * size );
 #endif
 }
 
@@ -248,17 +215,28 @@ void * __cdecl _realloc_crt(void *ptr, size_t size)
 
 void * __cdecl _recalloc_crt(void *ptr, size_t count, size_t size)
 {
+#if ( defined ( _MSC_VER ) && _MSC_VER >= 1920 )
+	return _recalloc_base( ptr, count, size );
+#else
 	return _recalloc_base( ptr, size * count );
+#endif
 }
 
 ALLOC_CALL void * __cdecl _recalloc ( void * memblock, size_t count, size_t size )
 {
 	void *pMem = ReallocUnattributed( memblock, size * count );
-	memset( pMem, 0, size * count );
+	if (!memblock)
+	{
+		memset(pMem, 0, size * count);
+	}
 	return pMem;
 }
 
+#if ( defined ( _MSC_VER ) && _MSC_VER >= 1930 )
+size_t _msize_base( void* pMem ) noexcept
+#else
 size_t _msize_base( void *pMem )
+#endif
 {
 	return g_pMemAlloc->GetSize(pMem);
 }
@@ -332,6 +310,7 @@ size_t __cdecl _heapused( size_t *, size_t * )
 }
 
 #ifdef _WIN32
+#include <malloc.h>
 int __cdecl _heapwalk( _HEAPINFO * )
 {
 	return 0;
@@ -352,7 +331,7 @@ extern "C"
 	
 void *malloc_db( size_t nSize, const char *pFileName, int nLine )
 {
-	return g_pMemAlloc->Alloc(nSize, pFileName, nLine);
+	return MemAlloc_Alloc(nSize, pFileName, nLine);
 }
 
 void free_db( void *pMem, const char *pFileName, int nLine )
@@ -393,50 +372,67 @@ extern "C"
 // ensures they are here even when linking against debug or release static libs
 //-----------------------------------------------------------------------------
 #ifndef NO_MEMOVERRIDE_NEW_DELETE
-#ifdef OSX
-void *__cdecl operator new( size_t nSize ) throw (std::bad_alloc)
-#else
+#if !defined( _OSX )
+
 void *__cdecl operator new( size_t nSize )
-#endif
 {
 	return AllocUnattributed( nSize );
 }
 
 void *__cdecl operator new( size_t nSize, int nBlockUse, const char *pFileName, int nLine )
 {
-	return g_pMemAlloc->Alloc(nSize, pFileName, nLine);
+	return MemAlloc_Alloc(nSize, pFileName, nLine );
 }
 
-#ifdef OSX
-void __cdecl operator delete( void *pMem ) throw()
-#else
-void __cdecl operator delete( void *pMem )
-#endif
-{
-	g_pMemAlloc->Free( pMem );
-}
-
-#ifdef OSX
-void *__cdecl operator new[]( size_t nSize ) throw (std::bad_alloc)
-#else
-void *__cdecl operator new[]( size_t nSize )
-#endif
+void *__cdecl operator new[] ( size_t nSize )
 {
 	return AllocUnattributed( nSize );
 }
 
 void *__cdecl operator new[] ( size_t nSize, int nBlockUse, const char *pFileName, int nLine )
 {
-	return g_pMemAlloc->Alloc(nSize, pFileName, nLine);
+	return MemAlloc_Alloc(nSize, pFileName, nLine);
 }
 
-#ifdef OSX
-void __cdecl operator delete[]( void *pMem ) throw()
 #else
-void __cdecl operator delete[]( void *pMem )
-#endif
+
+void *__cdecl operator new( size_t nSize ) throw (std::bad_alloc)
 {
-	g_pMemAlloc->Free( pMem );
+	return AllocUnattributed( nSize );
+}
+
+void *__cdecl operator new( size_t nSize, int nBlockUse, const char *pFileName, int nLine )
+{
+	return MemAlloc_Alloc(nSize, pFileName, nLine );
+}
+
+void *__cdecl operator new[] ( size_t nSize ) throw (std::bad_alloc)
+{
+	return AllocUnattributed( nSize );
+}
+
+void *__cdecl operator new[] ( size_t nSize, int nBlockUse, const char *pFileName, int nLine )
+{
+	return MemAlloc_Alloc(nSize, pFileName, nLine);
+}
+#endif // !_OSX
+
+void __cdecl operator delete( void *pMem ) throw()
+{
+#if !defined(USE_LIGHT_MEM_DEBUG) && !defined(USE_MEM_DEBUG)
+	g_pMemAlloc->Free(pMem);
+#else
+	g_pMemAlloc->Free(pMem, g_pszModule, 0 );
+#endif
+}
+
+void __cdecl operator delete[] ( void *pMem ) throw()
+{
+#if !defined(USE_LIGHT_MEM_DEBUG) && !defined(USE_MEM_DEBUG)
+	g_pMemAlloc->Free(pMem);
+#else
+	g_pMemAlloc->Free(pMem, g_pszModule, 0 );
+#endif
 }
 #endif
 
@@ -490,17 +486,18 @@ void *__cdecl _nh_malloc_dbg( size_t nSize, int nFlag, int nBlockUse,
 								const char *pFileName, int nLine )
 {
 	AttribIfCrt();
-	return g_pMemAlloc->Alloc(nSize, pFileName, nLine);
+	return MemAlloc_Alloc(nSize, pFileName, nLine);
 }
 
 void *__cdecl _malloc_dbg( size_t nSize, int nBlockUse,
 							const char *pFileName, int nLine )
 {
 	AttribIfCrt();
-	return g_pMemAlloc->Alloc(nSize, pFileName, nLine);
+	return MemAlloc_Alloc(nSize, pFileName, nLine);
 }
 
-#if defined( _X360 )
+
+#if ( defined(_MSC_VER) && ( _MSC_VER >= 1600 ) ) || defined( _X360 )
 void *__cdecl _calloc_dbg_impl( size_t nNum, size_t nSize, int nBlockUse, 
 								const char * szFileName, int nLine, int * errno_tmp )
 {
@@ -512,15 +509,9 @@ void *__cdecl _calloc_dbg( size_t nNum, size_t nSize, int nBlockUse,
 							const char *pFileName, int nLine )
 {
 	AttribIfCrt();
-	void *pMem = g_pMemAlloc->Alloc(nSize * nNum, pFileName, nLine);
+	void *pMem = MemAlloc_Alloc(nSize * nNum, pFileName, nLine);
 	memset(pMem, 0, nSize * nNum);
 	return pMem;
-}
-
-void *__cdecl _calloc_dbg_impl( size_t nNum, size_t nSize, int nBlockUse, 
-	const char * szFileName, int nLine, int * errno_tmp )
-{
-	return _calloc_dbg( nNum, nSize, nBlockUse, szFileName, nLine );
 }
 
 void *__cdecl _realloc_dbg( void *pMem, size_t nNewSize, int nBlockUse,
@@ -540,7 +531,11 @@ void *__cdecl _expand_dbg( void *pMem, size_t nNewSize, int nBlockUse,
 void __cdecl _free_dbg( void *pMem, int nBlockUse )
 {
 	AttribIfCrt();
+#if !defined(USE_LIGHT_MEM_DEBUG) && !defined(USE_MEM_DEBUG)
 	g_pMemAlloc->Free(pMem);
+#else
+	g_pMemAlloc->Free(pMem, g_pszModule, 0 );
+#endif
 }
 
 size_t __cdecl _msize_dbg( void *pMem, int nBlockUse )
@@ -671,11 +666,9 @@ int _CrtSetDbgFlag( int nNewFlag )
 #define AFNAME(var) __p_ ## var
 #define AFRET(var)  &var
 
-#if _MSC_VER >= 1900
-#undef _crtDbgFlag
-#undef _crtBreakAlloc
-#endif
-
+#if ( defined( _MSC_VER ) && _MSC_VER >= 1900)
+//Do we need to do anything here for VS2015?
+#else
 int _crtDbgFlag = _CRTDBG_ALLOC_MEM_DF;
 int* AFNAME(_crtDbgFlag)(void)
 {
@@ -687,6 +680,7 @@ long* AFNAME(_crtBreakAlloc) (void)
 {
 	return AFRET(_crtBreakAlloc);
 }
+#endif
 
 void __cdecl _CrtSetDbgBlockType( void *pMem, int nBlockUse )
 {
@@ -796,125 +790,13 @@ int __cdecl _CrtDbgReport( int nRptType, const char * szFile,
 
 #if _MSC_VER >= 1400
 
-// Configure VS so that it will record crash dumps on pure-call violations
-// and invalid parameter handlers.
-// If you manage to call a pure-virtual function (easily done if you indirectly
-// call a pure-virtual function from the base-class constructor or destructor)
-// or if you invoke the invalid parameter handler (printf(NULL); is one way)
-// then no crash dump will be created.
-// This crash redirects the handlers for these two events so that crash dumps
-// are created.
-//
-// The ErrorHandlerRegistrar object must be in memoverride.cpp so that it will
-// be placed in every DLL and EXE. This is required because each DLL and EXE
-// gets its own copy of the C run-time and these overrides are set on a per-CRT
-// basis.
-
-/*
-// This sample code will cause pure-call and invalid_parameter violations and
-// was used for testing:
-class Base
-{
-public:
-	virtual void PureFunction() = 0;
-
-	Base()
-	{
-		NonPureFunction();
-	}
-
-	void NonPureFunction()
-	{
-		PureFunction();
-	}
-};
-
-class Derived : public Base
-{
-public:
-	void PureFunction() OVERRIDE
-	{
-	}
-};
-
-void PureCallViolation()
-{
-	Derived derived;
-}
-
-void InvalidParameterViolation()
-{
-	printf( NULL );
-}
-*/
-
-#include <stdlib.h>
-#include "minidump.h"
-
-// Disable compiler optimizations. If we don't do this then VC++ generates code
-// that confuses the Visual Studio debugger and causes it to display completely
-// random call stacks. That makes the minidumps excruciatingly hard to understand.
-#pragma optimize("", off)
-
-// Write a minidump file, unless running under the debugger in which case break
-// into the debugger.
-// The "int dummy" parameter is so that the callers can be unique so that the
-// linker won't use its /opt:icf optimization to collapse them together. This
-// makes reading the call stack easier.
-void __cdecl WriteMiniDumpOrBreak( int dummy, const char *pchName )
-{
-	if ( Plat_IsInDebugSession() )
-	{
-		__debugbreak();
-		// Continue at your peril...
-	}
-	else
-	{
-		WriteMiniDump( pchName );
-		// Call Plat_ExitProcess so we don't continue in a bad state. 
-		TerminateProcess(GetCurrentProcess(), 0);
-	}
-}
-
-void __cdecl VPureCall()
-{
-	WriteMiniDumpOrBreak( 0, "PureClass" );
-}
-
-void VInvalidParameterHandler(const wchar_t* expression,
-   const wchar_t* function, 
-   const wchar_t* file, 
-   unsigned int line, 
-   uintptr_t pReserved)
-{
-	WriteMiniDumpOrBreak( 1, "InvalidParameterHandler" );
-}
-
-// Restore compiler optimizations.
-#pragma optimize("", on)
-
-// Helper class for registering error callbacks. See above for details.
-class ErrorHandlerRegistrar
-{
-public:
-	ErrorHandlerRegistrar();
-} s_ErrorHandlerRegistration;
-
-ErrorHandlerRegistrar::ErrorHandlerRegistrar()
-{
-	_set_purecall_handler( VPureCall );
-	_set_invalid_parameter_handler( VInvalidParameterHandler );
-}
-
-#if defined( _DEBUG )
+#if defined( _DEBUG ) && _MSC_VER < 1900
  
 // wrapper which passes no debug info; not available in debug
-#ifndef	SUPPRESS_INVALID_PARAMETER_NO_INFO
 void __cdecl _invalid_parameter_noinfo(void)
 {
     Assert(0);
 }
-#endif
 
 #endif /* defined( _DEBUG ) */
 
@@ -941,15 +823,15 @@ int __cdecl _CrtDbgReportW( int nRptType, const wchar_t *szFile, int nLine,
 	return 0;
 }
 
-#if _MSC_VER >= 1900
-int __cdecl _VCrtDbgReportA( int nRptType, void *vRetAddr, const char * szFile, int nLine, 
-							 const char * szModule, const char * szFormat, va_list arglist )
+#if ( defined(_MSC_VER) && _MSC_VER >= 1900)
+int __cdecl _VCrtDbgReportA(int nRptType, void *pReturnAddr, const char* szFile, int nLine,
+                            const char *szModule, const char *szFormat, va_list arglist)
 {
 	Assert(0);
 	return 0;
 }
 #else
-int __cdecl _VCrtDbgReportA( int nRptType, const wchar_t * szFile, int nLine,
+int __cdecl _VCrtDbgReportA( int nRptType, const wchar_t * szFile, int nLine, 
 							 const wchar_t * szModule, const wchar_t * szFormat, va_list arglist )
 {
 	Assert(0);
@@ -984,7 +866,11 @@ extern "C" void * __cdecl _aligned_offset_recalloc_dbg( void * memblock, size_t 
 {
 	Assert( IsPC() || 0 );
 	void *pMem = ReallocUnattributed( memblock, size * count );
-	memset( pMem, 0, size * count );
+	if (!memblock)
+	{
+		memset(pMem, 0, size * count);
+	}
+
 	return pMem;
 }
 
@@ -1031,7 +917,8 @@ extern "C"
 {
 size_t __crtDebugFillThreshold = 0;
 
-extern "C" void * __cdecl _heap_alloc_base (size_t size) {
+extern "C" void * __cdecl _heap_alloc_base (size_t size) 
+{
     assert(0);
 	return NULL;
 }
@@ -1137,7 +1024,8 @@ size_t __cdecl _CrtSetDebugFillThreshold( size_t _NewDebugFillThreshold)
 //===========================================
 // NEW!!! 64-bit
 
-#if _MSC_VER < 1900
+#if (_MSC_VER < 1900) || !defined( _DEBUG )
+
 char * __cdecl _strdup ( const char * string )
 {
 	int nSize = (int)strlen(string) + 1;
@@ -1149,6 +1037,7 @@ char * __cdecl _strdup ( const char * string )
 		memcpy( pCopy, string, nSize );
 	return pCopy;
 }
+
 #endif
 
 #if 0
@@ -1277,7 +1166,11 @@ LPVOID WINAPI XMemAlloc( SIZE_T dwSize, DWORD dwAllocAttributes )
 		switch ( pAttribs->dwAlignment )
 		{
 		case XALLOC_ALIGNMENT_4:
-			ptr = g_pMemAlloc->Alloc( dwSize );
+#if !defined(USE_LIGHT_MEM_DEBUG) && !defined(USE_MEM_DEBUG)
+			ptr = MemAlloc_Alloc( dwSize );
+#else
+			ptr = MemAlloc_Alloc(dwSize, g_pszModule, 0);
+#endif
 			break;
 		case XALLOC_ALIGNMENT_8:
 			ptr = MemAlloc_AllocAligned( dwSize, 8 );
@@ -1324,7 +1217,11 @@ VOID WINAPI XMemFree( PVOID pAddress, DWORD dwAllocAttributes )
 		switch ( pAttribs->dwAlignment )
 		{
 		case XALLOC_ALIGNMENT_4:
+#if !defined(USE_LIGHT_MEM_DEBUG) && !defined(USE_MEM_DEBUG)
 			return g_pMemAlloc->Free( pAddress );
+#else
+			return g_pMemAlloc->Free( pAddress, g_pszModule, 0 );
+#endif
 		default:
 			return MemAlloc_FreeAligned( pAddress );
 		}
