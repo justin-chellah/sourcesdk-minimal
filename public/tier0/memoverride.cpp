@@ -124,12 +124,15 @@ extern "C"
 
 // 64-bit
 #ifdef _WIN64
+#if ( defined ( _MSC_VER ) && _MSC_VER >= 1900 )
+	_CRTRESTRICT
+#endif
 void* __cdecl _malloc_base( size_t nSize )
 {
 	return AllocUnattributed( nSize );
 }
 #else
-void *_malloc_base( size_t nSize )
+ALLOC_CALL void *_malloc_base( size_t nSize )
 {
 	return AllocUnattributed( nSize );
 }
@@ -151,7 +154,7 @@ void *_calloc_base( size_t nSize )
 }
 #endif
 
-void *_realloc_base( void *pMem, size_t nSize )
+ALLOC_CALL void *_realloc_base( void *pMem, size_t nSize )
 {
 	return ReallocUnattributed( pMem, nSize );
 }
