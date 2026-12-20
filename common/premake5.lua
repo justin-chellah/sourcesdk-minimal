@@ -5,7 +5,7 @@ function IncludeSDKCommon()
 
 	local _project = project()
 
-	defines({_project.serverside and "GAME_DLL" or "CLIENT_DLL", "RAD_TELEMETRY_DISABLED", "GMOD_USE_SOURCESDK"})
+	defines({_project.serverside and "GAME_DLL" or "CLIENT_DLL", "HL2_DLL", "RAD_TELEMETRY_DISABLED", "GMOD_USE_SOURCESDK", "GMOD_USE_ILUAINTERFACE"})
 	externalincludedirs({
 		current_dir .. "/../common",
 		current_dir .. "/../game/shared",
@@ -13,7 +13,9 @@ function IncludeSDKCommon()
 	})
 
 	if _project.serverside then
+		defines("NEXT_BOT")
 		externalincludedirs(current_dir .. "/../game/server")
+		externalincludedirs(current_dir .. "/../game/server/NextBot")
 	else
 		externalincludedirs(current_dir .. "/../game/client")
 	end
@@ -35,7 +37,7 @@ function IncludeSDKCommon()
 			"undef",
 			"invalid-offsetof"
 		})
-		defines({"COMPILER_GCC", "POSIX", "_POSIX", "LINUX", "_LINUX", "GNUC", "NO_MALLOC_OVERRIDE"})
+		defines({"COMPILER_GCC", "POSIX", "_POSIX", "LINUX", "_LINUX", "GNUC"})
 		libdirs(current_dir .. "/../lib/public/linux32")
 
 	filter("system:macosx")
