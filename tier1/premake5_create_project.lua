@@ -58,7 +58,6 @@ group("SourceSDK")
 		filter("system:windows")
 			disablewarnings("4324")
 			defines({"_DLL_EXT=.dll", "WIN32"})
-			files("processor_detect.cpp")
 			libdirs("../lib/public")
 
 			filter({"system:windows", "configurations:Debug"})
@@ -74,7 +73,7 @@ group("SourceSDK")
 				"unused-result",
 				"invalid-offsetof"
 			})
-			defines({"_DLL_EXT=.so", "COMPILER_GCC", "POSIX", "_POSIX", "LINUX", "_LINUX", "GNUC", "NO_MALLOC_OVERRIDE"})
+			defines({"_DLL_EXT=.so", "COMPILER_GCC", "POSIX", "_POSIX", "LINUX", "_LINUX", "GNUC"})
 			files({
 				"processor_detect_linux.cpp",
 				"qsort_s.cpp",

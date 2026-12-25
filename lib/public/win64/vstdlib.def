@@ -1,0 +1,51 @@
+LIBRARY vstdlib.dll
+EXPORTS
+    ??0CGaussianRandomStream@@QEAA@PEAVIUniformRandomStream@@@Z @1
+    ??0CUniformRandomStream@@QEAA@$$QEAV0@@Z @2
+    ??0CUniformRandomStream@@QEAA@AEBV0@@Z @3
+    ??0CUniformRandomStream@@QEAA@XZ @4
+    ??4CGaussianRandomStream@@QEAAAEAV0@$$QEAV0@@Z @5
+    ??4CGaussianRandomStream@@QEAAAEAV0@AEBV0@@Z @6
+    ??4CUniformRandomStream@@QEAAAEAV0@$$QEAV0@@Z @7
+    ??4CUniformRandomStream@@QEAAAEAV0@AEBV0@@Z @8
+    ??_7CUniformRandomStream@@6B@ @9 DATA
+    ??_FCGaussianRandomStream@@QEAAXXZ @10
+    ?AttachToStream@CGaussianRandomStream@@QEAAXPEAVIUniformRandomStream@@@Z @11
+    ?GenerateRandomNumber@CUniformRandomStream@@AEAAHXZ @12
+    ?RandomFloat@CGaussianRandomStream@@QEAAMMM@Z @13
+    ?RandomFloat@CUniformRandomStream@@UEAAMMM@Z @14
+    ?RandomFloatExp@CUniformRandomStream@@UEAAMMMM@Z @15
+    ?RandomInt@CUniformRandomStream@@UEAAHHH@Z @16
+    ?SetSeed@CUniformRandomStream@@UEAAXH@Z @17
+    Coroutine_Cancel @18
+    Coroutine_Continue @19
+    Coroutine_Create @20
+    Coroutine_DebugAssert @21
+    Coroutine_DebugBreak @22
+    Coroutine_GetCurrentlyActive @23
+    Coroutine_GetStackDepth @24
+    Coroutine_IsActive @25
+    Coroutine_ReleaseThreadMemory @26
+    Coroutine_Test @27
+    Coroutine_ValidateGlobals @28
+    Coroutine_YieldToMain @29
+    CreateInterface @30
+    GetNameFromOSType @31
+    GetOSDetailString @32
+    GetOSType @33
+    GetPlatformName @34
+    InstallUniformRandomStream @35
+    KeyValuesSystem @36
+    OSTypesAreCompatible @37
+    RandomFloat @38
+    RandomFloatExp @39
+    RandomGaussianFloat @40
+    RandomInt @41
+    RandomSeed @42
+    RunThreadPoolTests @43
+    VStdLib_GetICVarFactory @44
+    V_CreateThreadPool @45
+    V_DestroyThreadPool @46
+    cvar @47 DATA
+    g_VCoverage @48 DATA
+    g_pThreadPool @49 DATA

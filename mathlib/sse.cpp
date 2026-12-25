@@ -62,11 +62,11 @@ _PS_EXTERN_CONST(am_pi_o_2, (float)(M_PI / 2.0));
 _PS_EXTERN_CONST(am_2_o_pi, (float)(2.0 / M_PI));
 _PS_EXTERN_CONST(am_pi_o_4, (float)(M_PI / 4.0));
 _PS_EXTERN_CONST(am_4_o_pi, (float)(4.0 / M_PI));
-_PS_EXTERN_CONST_TYPE(am_sign_mask, int32, (int32)0x80000000);
-_PS_EXTERN_CONST_TYPE(am_inv_sign_mask, int32, ~0x80000000);
-_PS_EXTERN_CONST_TYPE(am_min_norm_pos,int32, 0x00800000);
-_PS_EXTERN_CONST_TYPE(am_mant_mask, int32, 0x7f800000);
-_PS_EXTERN_CONST_TYPE(am_inv_mant_mask, int32, (int32)~0x7f800000);
+_PS_EXTERN_CONST_TYPE(am_sign_mask, uint32, 0x80000000);
+_PS_EXTERN_CONST_TYPE(am_inv_sign_mask, uint32, ~0x80000000);
+_PS_EXTERN_CONST_TYPE(am_min_norm_pos,uint32, 0x00800000);
+_PS_EXTERN_CONST_TYPE(am_mant_mask, uint32, 0x7f800000);
+_PS_EXTERN_CONST_TYPE(am_inv_mant_mask, int32, ~0x7f800000);
 
 _EPI32_CONST(1, 1);
 _EPI32_CONST(2, 2);
@@ -83,6 +83,7 @@ void  __cdecl _SSE_VectorMA( const float *start, float scale, const float *direc
 //-----------------------------------------------------------------------------
 // SSE implementations of optimized routines:
 //-----------------------------------------------------------------------------
+#ifndef PLATFORM_WINDOWS_PC64
 float _SSE_Sqrt(float x)
 {
 	Assert( s_bMathlibInitialized );
@@ -98,6 +99,7 @@ float _SSE_Sqrt(float x)
 #endif
 	return root;
 }
+#endif
 
 // Single iteration NewtonRaphson reciprocal square root:
 // 0.5 * rsqrtps * (3 - x * rsqrtps(x) * rsqrtps(x)) 	
@@ -123,6 +125,7 @@ const __m128  f3  = _mm_set_ss(3.0f);  // 3 as SSE value
 const __m128  f05 = _mm_set_ss(0.5f);  // 0.5 as SSE value
 #endif
 
+#ifndef PLATFORM_WINDOWS_PC64
 // Intel / Kipps SSE RSqrt.  Significantly faster than above.
 float _SSE_RSqrtAccurate(float a)
 {
@@ -335,6 +338,7 @@ float _SSE_InvRSquared(const float* v)
 
 	return inv_r2;
 }
+#endif
 
 
 #ifdef POSIX
@@ -378,6 +382,7 @@ typedef __m64 v2si;   // vector of 2 int (mmx)
 
 #endif
 
+#ifdef PLATFORM_WINDOWS_PC32
 void _SSE_SinCos(float x, float* s, float* c)
 {
 #ifdef _WIN32
@@ -738,6 +743,7 @@ float _SSE_cos( float x )
 
 	return x;
 }
+#endif
 
 //-----------------------------------------------------------------------------
 // SSE2 implementations of optimized routines:
@@ -1006,6 +1012,7 @@ void VectorRotateSSE( const float *in1, const matrix3x4_t& in2, float *out1 )
 }
 #endif
 
+#ifndef PLATFORM_WINDOWS_PC64
 #ifdef _WIN32
 void _declspec(naked) _SSE_VectorMA( const float *start, float scale, const float *direction, float *dest )
 {
@@ -1035,6 +1042,7 @@ void _declspec(naked) _SSE_VectorMA( const float *start, float scale, const floa
 #endif
 	}
 }
+#endif
 #endif
 
 #ifdef _WIN32

@@ -23,7 +23,13 @@ function IncludeSDKCommon()
 	filter("system:windows")
 		defines("WIN32")
 		disablewarnings("4324")
+
+	filter({"system:windows", "platforms:x86"})
 		libdirs(current_dir .. "/../lib/public")
+
+	filter({"system:windows", "platforms:x86_64"})
+		defines({"WIN64", "COMPILER_MSVC64"})
+		libdirs(current_dir .. "/../lib/public/win64")
 
 		filter({"system:windows", "configurations:Debug"})
 			linkoptions("/NODEFAULTLIB:\"libcmt\"")

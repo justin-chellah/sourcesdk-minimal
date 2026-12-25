@@ -37,13 +37,13 @@ group("SourceSDK")
 		})
 		vpaths({["Source files/*"] = "*.cpp"})
 
-		filter("system:windows or linux")
-			files("3dnow.cpp")
-
 		filter("system:windows")
 			disablewarnings("4324")
 			defines("WIN32")
 			libdirs("../lib/public")
+
+		filter({"system:windows", "platforms:x86_64"})
+			defines("COMPILER_MSVC64")
 
 			filter({"system:windows", "configurations:Debug"})
 				linkoptions("/NODEFAULTLIB:\"libcmt\"")
@@ -58,7 +58,7 @@ group("SourceSDK")
 				"ignored-attributes",
 				"invalid-offsetof"
 			})
-			defines({"COMPILER_GCC", "POSIX", "_POSIX", "LINUX", "_LINUX", "GNUC", "NO_MALLOC_OVERRIDE"})
+			defines({"COMPILER_GCC", "POSIX", "_POSIX", "LINUX", "_LINUX", "GNUC"})
 			libdirs("../lib/public/linux32")
 
 		filter("system:macosx")

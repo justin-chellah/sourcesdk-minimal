@@ -22,10 +22,6 @@
 #include "mathlib/mathlib.h"
 #include "mathlib/vector.h"
 #if !defined( _X360 )
-#include "mathlib/amd3dx.h"
-#ifndef OSX
-#include "3dnow.h"
-#endif
 #include "sse.h"
 #endif
 
@@ -1775,7 +1771,7 @@ void QuaternionScale( const Quaternion &p, float t, Quaternion &q )
 	// FIXME: nick, this isn't overly sensitive to accuracy, and it may be faster to 
 	// use the cos part (w) of the quaternion (sin(omega)*N,cos(omega)) to figure the new scale.
 	float sinom = sqrt( DotProduct( &p.x, &p.x ) );
-	sinom = vmin( sinom, 1.f );
+	sinom = min( sinom, 1.f );
 
 	float sinsom = sin( asin( sinom ) * t );
 
@@ -2676,7 +2672,7 @@ void Cubic_Spline(
 
 	output.Init();
 
-	Vector a, b, c, d;
+	Vector b, c;
 
 	// matrix row 1
 	VectorScale( p2, tSqrSqr * 2, b );
@@ -2811,7 +2807,7 @@ void Parabolic_Spline(
 
 	output.Init();
 
-	Vector a, b, c, d;
+	Vector a, b, c;
 
 	// matrix row 1
 	// no influence from t cubed
@@ -3304,8 +3300,6 @@ bool CalcLineToLineIntersectionSegment(
 
 #pragma optimize( "", on )
 
-static bool s_b3DNowEnabled = false;
-static bool s_bMMXEnabled = false;
 static bool s_bSSEEnabled = false;
 static bool s_bSSE2Enabled = false;
 
@@ -3329,38 +3323,6 @@ void MathLib_Init( float gamma, float texGamma, float brightness, int overbright
 	pfInvRSquared = _InvRSquared;
 	pfFastSinCos = SinCos;
 	pfFastCos = cosf;
-
-	if ( bAllowMMX && pi.m_bMMX )
-	{
-		// Select the MMX specific routines if available
-		// (MMX routines were used by SW span fillers - not currently used for HW)
-		s_bMMXEnabled = true;
-	}
-	else
-	{
-		s_bMMXEnabled = false;
-	}
-
-	// SSE Generally performs better than 3DNow when present, so this is placed 
-	// first to allow SSE to override these settings.
-#if !defined( OSX ) && !defined( PLATFORM_WINDOWS_PC64 ) && !defined(LINUX)
-	if ( bAllow3DNow && pi.m_b3DNow )
-	{
-		s_b3DNowEnabled = true;
-
-		// Select the 3DNow specific routines if available;
-		pfVectorNormalize = _3DNow_VectorNormalize;
-		pfVectorNormalizeFast = _3DNow_VectorNormalizeFast;
-		pfInvRSquared = _3DNow_InvRSquared;
-		pfSqrt = _3DNow_Sqrt;
-		pfRSqrt = _3DNow_RSqrt;
-		pfRSqrtFast = _3DNow_RSqrt;
-	}
-	else
-#endif
-	{
-		s_b3DNowEnabled = false;
-	}
 
 	if ( bAllowSSE && pi.m_bSSE )
 	{
@@ -3404,18 +3366,6 @@ void MathLib_Init( float gamma, float texGamma, float brightness, int overbright
 
 	InitSinCosTable();
 	BuildGammaTable( gamma, texGamma, brightness, overbright );
-}
-
-bool MathLib_3DNowEnabled( void )
-{
-	Assert( s_bMathlibInitialized );
-	return s_b3DNowEnabled;
-}
-
-bool MathLib_MMXEnabled( void )
-{
-	Assert( s_bMathlibInitialized );
-	return s_bMMXEnabled;
 }
 
 bool MathLib_SSEEnabled( void )
@@ -4049,10 +3999,10 @@ void CalcTriangleTangentSpace( const Vector &p0, const Vector &p1, const Vector 
 //-----------------------------------------------------------------------------
 void RGBtoHSV( const Vector &rgb, Vector &hsv )
 {
-	float flMax = vmax( rgb.x, rgb.y );
-	flMax = vmax( flMax, rgb.z );
-	float flMin = vmin( rgb.x, rgb.y );
-	flMin = vmin( flMin, rgb.z );
+	float flMax = max( rgb.x, rgb.y );
+	flMax = max( flMax, rgb.z );
+	float flMin = min( rgb.x, rgb.y );
+	flMin = min( flMin, rgb.z );
 
 	// hsv.z is the value
 	hsv.z = flMax;
